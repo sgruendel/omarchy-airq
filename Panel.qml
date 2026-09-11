@@ -61,9 +61,9 @@ Panel {
       + "\n" + Model.tooltipText(readings, nowMs, stale)
       + (fetchError !== "" ? "\n" + fetchError : "")
     : (fetchError !== "" ? "air-Q: " + fetchError : "air-Q: fetching…")
-  // The bar owns the tooltip Text item and leaves it in AutoText mode. Supply
-  // an escaped rich-text document so device/error strings stay inert there.
-  readonly property string tooltipText: Model.inertTooltipText(tooltipPlainText)
+  // The bar renders tooltips as plain text (Text.PlainText), so pass real
+  // newlines. Any markup like <br> would be displayed literally.
+  readonly property string tooltipText: tooltipPlainText
   readonly property var sensorCards: Model.metricRows(readings)
   readonly property var sensorStatus: Model.statusLines(readings)
   readonly property string measurementAge: readings

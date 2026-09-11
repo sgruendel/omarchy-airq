@@ -146,8 +146,3 @@ test("composes tooltip lines and marks stale readings", () => {
 
   assert.equal(Model.tooltipText(null, now, false), "")
 })
-
-test("escapes tooltip text into an inert rich-text document", () => {
-  assert.equal(Model.inertTooltipText("a & <b>\r\nc"), "<qt>a &amp; &lt;b&gt;<br>c</qt>")
-  assert.equal(Model.inertTooltipText(null), "<qt></qt>")
-})

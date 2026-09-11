@@ -342,15 +342,6 @@ function tooltipText(data, nowMs, stale) {
   return lines.join("\n")
 }
 
-function inertTooltipText(text) {
-  var escaped = String(text || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\r\n|\r|\n/g, "<br>")
-  return "<qt>" + escaped + "</qt>"
-}
-
 // Inert under QML (no `module` global); lets Node.js tests require this file.
 if (typeof module !== "undefined") {
   module.exports = {
@@ -371,7 +362,6 @@ if (typeof module !== "undefined") {
     metricRows: metricRows,
     statusLines: statusLines,
     measurementAge: measurementAge,
-    tooltipText: tooltipText,
-    inertTooltipText: inertTooltipText
+    tooltipText: tooltipText
   }
 }
