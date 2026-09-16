@@ -83,7 +83,10 @@ Panel {
   }
 
   function setCenterHoverRevealSuppressed(value) {
-    if (bar && "centerHoverRevealSuppressed" in bar) bar.centerHoverRevealSuppressed = value
+    if (bar && typeof bar.setCenterHoverRevealSuppressed === "function")
+      bar.setCenterHoverRevealSuppressed(value)
+    else if (bar && "centerHoverRevealSuppressed" in bar)
+      bar.centerHoverRevealSuppressed = value
   }
 
   function open() {
