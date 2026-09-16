@@ -274,6 +274,13 @@ function indexState(value, greenThreshold, yellowThreshold) {
   return "red"
 }
 
+function indexMarker(state) {
+  if (state === "green") return "🟢"
+  if (state === "yellow") return "🟡"
+  if (state === "red") return "🔴"
+  return "⚪"
+}
+
 function radonState(value, warning) {
   if (!isFinite(value)) return "Waiting for data"
   var threshold = isFinite(warning) && warning > 0 ? warning : 100
@@ -358,6 +365,7 @@ if (typeof module !== "undefined") {
     score: score,
     indexPercent: indexPercent,
     indexState: indexState,
+    indexMarker: indexMarker,
     radonState: radonState,
     metricRows: metricRows,
     statusLines: statusLines,

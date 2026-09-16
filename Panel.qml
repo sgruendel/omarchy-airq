@@ -56,8 +56,8 @@ Panel {
   readonly property bool needsAttention: stale || fetchError !== ""
     || (isFinite(radonValue) && radonValue >= warningThreshold)
   readonly property string tooltipPlainText: readings
-    ? "Health: " + Model.score(readings, "health") + " (" + healthState + ")"
-      + "\nPerformance: " + Model.score(readings, "performance") + " (" + performanceState + ")"
+    ? "Health: " + Model.score(readings, "health") + " " + Model.indexMarker(healthState)
+      + "\nPerformance: " + Model.score(readings, "performance") + " " + Model.indexMarker(performanceState)
       + "\n" + Model.tooltipText(readings, nowMs, stale)
       + (fetchError !== "" ? "\n" + fetchError : "")
     : (fetchError !== "" ? "air-Q: " + fetchError : "air-Q: fetching…")

@@ -98,6 +98,11 @@ test("classifies health index and radon states at their thresholds", () => {
   assert.equal(Model.indexState(59.9, 80, 60), "red")
   assert.equal(Model.indexState(NaN, 80, 60), "unavailable")
 
+  assert.equal(Model.indexMarker("green"), "🟢")
+  assert.equal(Model.indexMarker("yellow"), "🟡")
+  assert.equal(Model.indexMarker("red"), "🔴")
+  assert.equal(Model.indexMarker("unavailable"), "⚪")
+
   assert.equal(Model.radonState(50, 100), "Good")
   assert.equal(Model.radonState(100, 100), "Elevated")
   assert.equal(Model.radonState(300, 100), "High")
