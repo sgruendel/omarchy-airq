@@ -10,8 +10,9 @@ Panel {
 
   property var anchorItem: null
   property var hostWidget: null
-  property string pluginDir: ""
   readonly property var barIdentity: hostWidget || root
+  readonly property string credentialStoreScript:
+    localFilePath(Qt.resolvedUrl("scripts/keyring-store.sh"))
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color healthyColor: "#4caf50"
   readonly property color warningColor: "#fbc02d"
@@ -73,6 +74,15 @@ Panel {
     var value = parseInt(String(setting(name, fallback)), 10)
     if (!isFinite(value)) value = fallback
     return Math.max(minimum, Math.min(maximum, value))
+  }
+
+  function localFilePath(uri) {
+    var value = String(uri || "")
+    if (value.indexOf("file://") !== 0) return ""
+    var path = value.substring(7)
+    if (path.indexOf("localhost/") === 0) path = path.substring(9)
+    if (path.charAt(0) !== "/") return ""
+    try { return decodeURIComponent(path) } catch (e) { return path }
   }
 
   function indexColor(state) {
@@ -140,14 +150,14 @@ Panel {
     if (credentialStoreProc.running || !configuredSerial) return
     var password = credentialPasswordField.text
     if (!password) return
-    if (!pluginDir) {
+    if (!credentialStoreScript) {
       failNow("Could not locate the air-Q plugin files")
       return
     }
     credentialStoreSerial = configuredSerial
     pendingCredential = password
     credentialStoreTimedOut = false
-    credentialStoreProc.command = [pluginDir + "/scripts/keyring-store.sh", credentialStoreSerial]
+    credentialStoreProc.command = [credentialStoreScript, credentialStoreSerial]
     credentialStoreTimeout.restart()
     credentialStoreProc.running = true
   }
@@ -468,6 +478,7 @@ Panel {
                   spacing: Style.space(5)
                   Text {
                     text: Model.reading(root.readings, "radon", root.radonValue < 10 ? 1 : 0, "")
+                    textFormat: Text.PlainText
                     color: root.needsAttention ? root.criticalColor : root.barForeground
                     font.family: root.contentFontFamily
                     font.pixelSize: 52
@@ -490,6 +501,7 @@ Panel {
 
                 Text {
                   text: root.radonState.toUpperCase()
+                  textFormat: Text.PlainText
                   color: root.needsAttention ? root.criticalColor : root.barForeground
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.title
@@ -498,12 +510,14 @@ Panel {
                 Text {
                   text: "Health " + Model.score(root.readings, "health")
                     + "   Performance " + Model.score(root.readings, "performance")
+                  textFormat: Text.PlainText
                   color: Qt.darker(root.barForeground, 1.35)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.body
                 }
                 Text {
                   text: root.fetching ? "Refreshing…" : "Measured " + root.measurementAge
+                  textFormat: Text.PlainText
                   color: Qt.darker(root.barForeground, 1.55)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
@@ -662,6 +676,7 @@ Panel {
 
                   Text {
                     text: sensorCard.modelData.label
+                    textFormat: Text.PlainText
                     color: Qt.darker(root.barForeground, 1.45)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.bodySmall
@@ -669,6 +684,7 @@ Panel {
                   }
                   Text {
                     text: sensorCard.modelData.text
+                    textFormat: Text.PlainText
                     color: root.barForeground
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.title
@@ -682,6 +698,7 @@ Panel {
             visible: root.readings !== null
             width: parent.width
             text: "Measured " + root.measurementAge + (root.stale ? " · stale" : "")
+            textFormat: Text.PlainText
             color: Qt.darker(root.barForeground, 1.55)
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
@@ -719,6 +736,7 @@ Panel {
                     id: keyText
                     anchors.centerIn: parent
                     text: shortcut.modelData.keys
+                    textFormat: Text.PlainText
                     color: root.barForeground
                     opacity: 0.85
                     font.family: root.contentFontFamily
@@ -729,6 +747,7 @@ Panel {
                 Text {
                   height: keycap.height
                   text: shortcut.modelData.action
+                  textFormat: Text.PlainText
                   color: root.barForeground
                   opacity: 0.58
                   font.family: root.contentFontFamily
