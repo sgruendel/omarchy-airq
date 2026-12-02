@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -9,8 +10,8 @@ BarWidget {
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
-  readonly property color healthColor: panelLoader.item ? panelLoader.item.healthColor : Color.muted
-  readonly property color performanceColor: panelLoader.item ? panelLoader.item.performanceColor : Color.muted
+  readonly property color healthColor: panelLoader.item ? panelLoader.item.healthColor : Commons.Color.muted
+  readonly property color performanceColor: panelLoader.item ? panelLoader.item.performanceColor : Commons.Color.muted
 
   function injectPanel() {
     var target = panelLoader.item

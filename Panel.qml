@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -16,8 +17,8 @@ Panel {
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color healthyColor: "#4caf50"
   readonly property color warningColor: "#fbc02d"
-  readonly property color criticalColor: bar ? bar.urgent : Color.urgent
-  readonly property color unavailableColor: Color.muted
+  readonly property color criticalColor: bar ? bar.urgent : Commons.Color.urgent
+  readonly property color unavailableColor: Commons.Color.muted
   readonly property int maxResponseBytes: 64 * 1024
 
   property var readings: null
