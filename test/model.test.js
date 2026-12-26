@@ -162,6 +162,8 @@ test("bounds the number and length of device Status lines", () => {
 
   assert.deepEqual(Model.statusLines({ Status: { a: { nested: true }, b: "", c: "line\none\u001b[0m" } }),
     ["line one [0m"])
+  // Qt breaks lines at these two as well.
+  assert.deepEqual(Model.statusLines({ Status: "a\u2028b\u2029c" }), ["a b c"])
 })
 
 test("leaves markup in device text for plain-text sinks to show literally", () => {
@@ -216,14 +218,27 @@ test("ships complete catalogs with matching placeholders", () => {
   }
 })
 
-test("has a string for every key the plugin uses", () => {
-  const sources = ["Model.js", ...fs.readdirSync(path.join(__dirname, "..")).filter((f) => f.endsWith(".qml"))]
+test("the catalog holds exactly the keys the plugin uses", () => {
+  const source = ["Model.js", ...fs.readdirSync(path.join(__dirname, "..")).filter((f) => f.endsWith(".qml"))]
     .map((name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8")).join("\n")
-  const prefix = "(?:index|panel|metric|radon|measured|status|line|error|credential|action)"
-  const used = new Set(Array.from(sources.matchAll(new RegExp(`"(${prefix}\\.\\w+)"`, "g")), (m) => m[1]))
-  for (const [, key] of sources.matchAll(/(?:failNow|scheduleRetry)\("(\w+)"/g)) used.add("error." + key)
-  assert.ok(used.size > 20)
-  for (const key of used) assert.ok(key in catalogs.en, key)
+  const found = (pattern) => Array.from(source.matchAll(pattern), (match) => match.slice(1)).flat()
+
+  const used = new Set([
+    // Written out in full.
+    ...found(/"((?:index|panel|metric|radon|measured|status|line|error|credential|action)\.\w+)"/g),
+    // Put together from a prefix and a value.
+    ...Model.METRICS.map((metric) => "metric." + metric.key),
+    ...[NaN, 1, 100, 300].map((value) => "radon." + Model.radonState(value, 100)),
+    ...[1, 600, 36000].map((seconds) => "measured." + Model.measurementAge(1000, 1000 + seconds * 1000).unit),
+    ...found(/indexLine\("(\w+)"/g).map((key) => "index." + key),
+    ...found(/(?:failNow|scheduleRetry)\("(\w+)"/g).map((key) => "error." + key),
+    ...found(/issue = \{ key: "(\w+)"/g).map((key) => "error." + key),
+    ...found(/var key = [^?]*\? "(\w+)" : "(\w+)"/g).map((key) => "error." + key)
+  ])
+
+  // Equality, so a key this test can't find in the code fails as unused
+  // instead of going unchecked.
+  assert.deepEqual([...used].sort(), Object.keys(catalogs.en).sort())
 })
 
 test("composes tooltip lines and marks stale readings", () => {

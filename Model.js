@@ -349,7 +349,7 @@ var MAX_LINE_CHARACTERS = 200
 // every sink renders plain text.
 function displayLine(value) {
   var line = String(value === undefined || value === null ? "" : value)
-    .slice(0, MAX_LINE_CHARACTERS + 1).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim()
+    .slice(0, MAX_LINE_CHARACTERS + 1).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim()
   return line.length > MAX_LINE_CHARACTERS ? line.slice(0, MAX_LINE_CHARACTERS - 1) + "…" : line
 }
 
@@ -417,6 +417,7 @@ function tooltipText(data, nowMs, stale, i18n) {
 // Inert under QML (no `module` global); lets Node.js tests require this file.
 if (typeof module !== "undefined") {
   module.exports = {
+    METRICS: METRICS,
     base64Decode: base64Decode,
     utf8Encode: utf8Encode,
     utf8Decode: utf8Decode,
