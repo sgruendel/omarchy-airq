@@ -242,18 +242,38 @@ Panel {
                   font.pixelSize: Style.font.title
                   font.bold: true
                 }
-                Text {
-                  text: Model.fill(strings.t("panel.indexes"),
-                    Model.score(root.readings, "health", root.i18n.format),
-                    Model.score(root.readings, "performance", root.i18n.format))
-                  textFormat: Text.PlainText
-                  color: Qt.darker(root.foreground, 1.35)
-                  font.family: root.contentFontFamily
-                  font.pixelSize: Style.font.body
+                Row {
+                  spacing: Style.space(16)
+
+                  Repeater {
+                    model: ["health", "performance"]
+
+                    Row {
+                      id: indexEntry
+                      required property string modelData
+                      spacing: Style.space(6)
+
+                      IndexDot {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: indexEntry.modelData === "health"
+                          ? root.healthColor : root.performanceColor
+                        ringColor: root.foreground
+                      }
+                      Text {
+                        text: Model.fill(strings.t("panel.index"),
+                          strings.t("index." + indexEntry.modelData),
+                          Model.score(root.readings, indexEntry.modelData, root.i18n.format))
+                        textFormat: Text.PlainText
+                        color: Qt.darker(root.foreground, 1.35)
+                        font.family: root.contentFontFamily
+                        font.pixelSize: Style.font.body
+                      }
+                    }
+                  }
                 }
                 Text {
                   text: root.fetching ? strings.t("status.refreshing")
-                    : Model.measuredText(root.readings, root.nowMs, false, root.i18n)
+                    : Model.measuredText(root.readings, root.nowMs, root.stale, root.i18n)
                   textFormat: Text.PlainText
                   color: Qt.darker(root.foreground, 1.55)
                   font.family: root.contentFontFamily
@@ -428,17 +448,6 @@ Panel {
                 }
               }
             }
-          }
-
-          Text {
-            visible: root.readings !== null
-            width: parent.width
-            text: Model.measuredText(root.readings, root.nowMs, root.stale, root.i18n)
-            textFormat: Text.PlainText
-            color: Qt.darker(root.foreground, 1.55)
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-            horizontalAlignment: Text.AlignHCenter
           }
 
           Row {
