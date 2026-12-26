@@ -21,6 +21,18 @@ const deviceResponse = fs.readFileSync(
   path.join(__dirname, "fixtures", "device-response.json"), "utf8")
 const deviceResponsePassword = "password"
 
+const i18nDir = path.join(__dirname, "..", "i18n")
+const catalogs = Object.fromEntries(fs.readdirSync(i18nDir).map((file) =>
+  [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(i18nDir, file), "utf8"))]))
+
+// Stands in for Commons.Translations and I18n.formatNumber, in English.
+const i18n = {
+  t: (key) => catalogs.en[key] ?? key,
+  tn: (key, count) => catalogs.en[key]?.[count === 1 ? "one" : "other"] ?? key,
+  format: String
+}
+const commaFormat = (value) => String(value).replace(".", ",")
+
 function samplePayload() {
   return {
     co2: [654.3, 12],
@@ -69,6 +81,17 @@ test("rejects a wrong password, malformed envelopes, and oversized input", () =>
   assert.equal(Model.decryptContent("AAAA", "device-password"), "")
 })
 
+test("normalizes settings", () => {
+  assert.equal(Model.integer("45", 30, 10, 3600), 45)
+  assert.equal(Model.integer(undefined, 30, 10, 3600), 30)
+  assert.equal(Model.integer("junk", 30, 10, 3600), 30)
+  assert.equal(Model.integer(1, 30, 10, 3600), 10)
+  assert.equal(Model.integer(99999, 30, 10, 3600), 3600)
+  assert.equal(Model.deviceHost("http://airq.local/"), "airq.local")
+  assert.equal(Model.deviceHost("192.0.2.7"), "192.0.2.7")
+  assert.equal(Model.deviceHost(undefined), "")
+})
+
 test("reads scalar and [value, uncertainty] sensor readings", () => {
   const data = { co2: [654.3, 12], health: 935, broken: "n/a" }
 
@@ -84,11 +107,13 @@ test("reads scalar and [value, uncertainty] sensor readings", () => {
 test("formats rounded readings, scores, and index percentages", () => {
   const data = { temperature: [22.16, 0.1], health: 935 }
 
-  assert.equal(Model.rounded(22.16, 1), "22.2")
-  assert.equal(Model.rounded(NaN, 1), "—")
-  assert.equal(Model.reading(data, "temperature", 1, "°C"), "22.2 °C")
-  assert.equal(Model.reading(data, "missing", 1, "°C"), "—")
-  assert.equal(Model.score(data, "health"), "93.5%")
+  assert.equal(Model.rounded(22.16, 1, String), "22.2")
+  assert.equal(Model.rounded(22.16, 1, commaFormat), "22,2")
+  assert.equal(Model.rounded(80, 1, String), "80")
+  assert.equal(Model.rounded(NaN, 1, String), "—")
+  assert.equal(Model.reading(data, "temperature", 1, "°C", String), "22.2 °C")
+  assert.equal(Model.reading(data, "missing", 1, "°C", String), "—")
+  assert.equal(Model.score(data, "health", String), "93.5%")
   assert.equal(Model.indexPercent(data, "health"), 93.5)
 })
 
@@ -103,15 +128,15 @@ test("classifies health index and radon states at their thresholds", () => {
   assert.equal(Model.indexMarker("red"), "🔴")
   assert.equal(Model.indexMarker("unavailable"), "⚪")
 
-  assert.equal(Model.radonState(50, 100), "Good")
-  assert.equal(Model.radonState(100, 100), "Elevated")
-  assert.equal(Model.radonState(300, 100), "High")
-  assert.equal(Model.radonState(150, NaN), "Elevated")
-  assert.equal(Model.radonState(NaN, 100), "Waiting for data")
+  assert.equal(Model.radonState(50, 100), "good")
+  assert.equal(Model.radonState(100, 100), "elevated")
+  assert.equal(Model.radonState(300, 100), "high")
+  assert.equal(Model.radonState(150, NaN), "elevated")
+  assert.equal(Model.radonState(NaN, 100), "waiting")
 })
 
 test("builds metric rows only for sensors with readings", () => {
-  const rows = Model.metricRows({ co2: [654.3, 12], temperature: [22.16, 0.1], broken: "n/a" })
+  const rows = Model.metricRows({ co2: [654.3, 12], temperature: [22.16, 0.1], broken: "n/a" }, i18n)
 
   assert.deepEqual(rows, [
     { key: "temperature", label: "Temperature", text: "22.2 °C" },
@@ -161,25 +186,72 @@ test("renders every Text element as plain text", () => {
 
 test("describes measurement age in seconds, minutes, or hours", () => {
   const now = 1756600000000
+  const measured = (ms, stale) => Model.measuredText({ timestamp: now - ms }, now, stale, i18n)
 
-  assert.equal(Model.measurementAge(now - 45 * 1000, now), "45s ago")
-  assert.equal(Model.measurementAge(now - 5 * 60 * 1000, now), "5min ago")
-  assert.equal(Model.measurementAge(now - 3 * 60 * 60 * 1000, now), "3h ago")
-  assert.equal(Model.measurementAge(undefined, now), "unknown age")
-  assert.equal(Model.measurementAge(now - 1000, NaN), "unknown age")
+  assert.deepEqual(Model.measurementAge(now - 45 * 1000, now), { unit: "seconds", count: 45 })
+  assert.equal(measured(45 * 1000, false), "Measured 45s ago")
+  assert.equal(measured(5 * 60 * 1000, false), "Measured 5min ago")
+  assert.equal(measured(3 * 60 * 60 * 1000, true), "Measured 3h ago · stale")
+  assert.equal(Model.measurementAge(undefined, now), null)
+  assert.equal(Model.measurementAge(now - 1000, NaN), null)
+  assert.equal(Model.measuredText(null, now, false, i18n), "Measurement time unknown")
+})
+
+test("composes issue text from a key, detail, and retry count", () => {
+  assert.equal(Model.issueText(null, 3, i18n), "")
+  assert.equal(Model.issueText({ key: "keyring" }, 3, i18n), "Could not access GNOME Keyring")
+  assert.equal(Model.issueText({ key: "requestFailed", detail: "curl: %2 <b>", retry: 2 }, 3, i18n),
+    "air-Q request failed: curl: %2 <b> · retry 2/3")
+})
+
+test("ships complete catalogs with matching placeholders", () => {
+  const holes = (text) => (text.match(/%[1-9]/g) ?? []).sort().join()
+  for (const [code, catalog] of Object.entries(catalogs)) {
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(catalogs.en).sort(), code)
+    for (const [key, entry] of Object.entries(catalog)) {
+      const english = catalogs.en[key]
+      const forms = typeof entry === "string" ? [entry] : Object.values(entry)
+      if (typeof entry !== "string") assert.ok(entry.other, `${code} ${key} lacks "other"`)
+      for (const form of forms)
+        assert.equal(holes(form), holes(english.other ?? english), `${code} ${key}`)
+    }
+  }
+})
+
+test("the catalog holds exactly the keys the plugin uses", () => {
+  const source = ["Model.js", ...fs.readdirSync(path.join(__dirname, "..")).filter((f) => f.endsWith(".qml"))]
+    .map((name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8")).join("\n")
+  const found = (pattern) => Array.from(source.matchAll(pattern), (match) => match.slice(1)).flat()
+
+  const used = new Set([
+    // Written out in full.
+    ...found(/"((?:index|panel|metric|radon|measured|status|line|error|credential|action)\.\w+)"/g),
+    // Put together from a prefix and a value.
+    ...Model.METRICS.map((metric) => "metric." + metric.key),
+    ...[NaN, 1, 100, 300].map((value) => "radon." + Model.radonState(value, 100)),
+    ...[1, 600, 36000].map((seconds) => "measured." + Model.measurementAge(1000, 1000 + seconds * 1000).unit),
+    ...found(/indexLine\("(\w+)"/g).map((key) => "index." + key),
+    ...found(/(?:failNow|scheduleRetry)\("(\w+)"/g).map((key) => "error." + key),
+    ...found(/issue = \{ key: "(\w+)"/g).map((key) => "error." + key),
+    ...found(/var key = [^?]*\? "(\w+)" : "(\w+)"/g).map((key) => "error." + key)
+  ])
+
+  // Equality, so a key this test can't find in the code fails as unused
+  // instead of going unchecked.
+  assert.deepEqual([...used].sort(), Object.keys(catalogs.en).sort())
 })
 
 test("composes tooltip lines and marks stale readings", () => {
   const data = samplePayload()
   const now = data.timestamp + 30 * 1000
 
-  const fresh = Model.tooltipText(data, now, false)
+  const fresh = Model.tooltipText(data, now, false, i18n)
   assert.ok(fresh.startsWith("Radon: 42 Bq/m³\n"))
   assert.ok(fresh.includes("\nCO₂: 654 ppm\n"))
   assert.ok(fresh.endsWith("Measured 30s ago"))
 
-  const stale = Model.tooltipText(data, now, true)
+  const stale = Model.tooltipText(data, now, true, i18n)
   assert.ok(stale.endsWith("Measured 30s ago · stale"))
 
-  assert.equal(Model.tooltipText(null, now, false), "")
+  assert.equal(Model.tooltipText(null, now, false, i18n), "")
 })

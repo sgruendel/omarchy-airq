@@ -14,7 +14,7 @@ retries automatically.
 
 ## Requirements
 
-- Omarchy 4.6 or later
+- Omarchy 4.6 or later, with its built-in bar
 - An air-Q device reachable on the local network
 - `curl`
 - `xdg-open` to open the device page from the widget
@@ -61,6 +61,13 @@ Settings can be changed through the Omarchy bar widget settings or with
 | `indexGreenThreshold` | `80` | Minimum green health/performance index (0–100) |
 | `indexYellowThreshold` | `60` | Minimum yellow health/performance index (0–100) |
 
+## Languages
+
+The widget follows the language picked under Setup > Region > Language. English
+and German are included; other languages fall back to English. To add one, copy
+`i18n/en.json` to `i18n/CODE.json`, using a code from Omarchy's
+`default/i18n/locales.json`, and translate the values.
+
 ## Security and privacy
 
 The plugin talks directly to the air-Q device over the local network and does
@@ -87,11 +94,16 @@ desktop keyring.
 
 ## Development
 
-Run the model and decryption tests with:
+Run the tests with:
 
 ```bash
 node --test
 ```
+
+The tests for `Service.qml` need Qt 6's `qmltestrunner`, part of
+`qt6-declarative` on Omarchy, and are skipped without it. They run against
+stand-ins for Quickshell's types in `test/qml/imports`, so nothing touches a
+device or the keyring.
 
 ## License
 
