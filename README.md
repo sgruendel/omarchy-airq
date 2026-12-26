@@ -94,11 +94,16 @@ desktop keyring.
 
 ## Development
 
-Run the model and decryption tests with:
+Run the tests with:
 
 ```bash
 node --test
 ```
+
+The tests for `Service.qml` need Qt 6's `qmltestrunner`, part of
+`qt6-declarative` on Omarchy, and are skipped without it. They run against
+stand-ins for Quickshell's types in `test/qml/imports`, so nothing touches a
+device or the keyring.
 
 ## License
 
