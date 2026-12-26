@@ -1,7 +1,6 @@
 {
   "index.health": "Health",
   "index.performance": "Performance",
-  "panel.index": "%1 %2",
   "metric.radon": "Radon",
   "metric.tvoc": "VOC",
   "metric.temperature": "Temperature",

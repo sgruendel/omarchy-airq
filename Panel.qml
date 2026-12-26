@@ -260,9 +260,8 @@ Panel {
                         ringColor: root.foreground
                       }
                       Text {
-                        text: Model.fill(strings.t("panel.index"),
-                          strings.t("index." + indexEntry.modelData),
-                          Model.score(root.readings, indexEntry.modelData, root.i18n.format))
+                        text: strings.t("index." + indexEntry.modelData) + " "
+                          + Model.score(root.readings, indexEntry.modelData, root.i18n.format)
                         textFormat: Text.PlainText
                         color: Qt.darker(root.foreground, 1.35)
                         font.family: root.contentFontFamily
