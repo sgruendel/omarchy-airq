@@ -137,6 +137,8 @@ test("bounds the number and length of device Status lines", () => {
 
   assert.deepEqual(Model.statusLines({ Status: { a: { nested: true }, b: "", c: "line\none\u001b[0m" } }),
     ["line one [0m"])
+  // Qt breaks lines at these two as well.
+  assert.deepEqual(Model.statusLines({ Status: "a\u2028b\u2029c" }), ["a b c"])
 })
 
 test("leaves markup in device text for plain-text sinks to show literally", () => {
