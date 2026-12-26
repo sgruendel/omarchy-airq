@@ -14,7 +14,7 @@ retries automatically.
 
 ## Requirements
 
-- Omarchy with the Quickshell desktop shell
+- Omarchy 4.6 or later
 - An air-Q device reachable on the local network
 - `curl`
 - `xdg-open` to open the device page from the widget
