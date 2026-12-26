@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -64,7 +63,9 @@ BarWidget {
     }
   }
 
-  IpcHandler {
+  // One copy of this widget exists per monitor; ShellIpc lets only the first
+  // answer the target.
+  ShellIpc {
     target: root.moduleName
 
     function refresh(): void { root.broadcast("refresh") }
@@ -111,7 +112,7 @@ BarWidget {
           color: root.healthColor
           border.width: 1
           border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: 180 } }
+          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
         }
 
         Rectangle {
@@ -121,7 +122,7 @@ BarWidget {
           color: root.performanceColor
           border.width: 1
           border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: 180 } }
+          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
         }
       }
 
@@ -137,7 +138,7 @@ BarWidget {
           color: root.healthColor
           border.width: 1
           border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: 180 } }
+          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
         }
 
         Rectangle {
@@ -147,7 +148,7 @@ BarWidget {
           color: root.performanceColor
           border.width: 1
           border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: 180 } }
+          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
         }
       }
     }

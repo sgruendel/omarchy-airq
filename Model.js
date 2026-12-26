@@ -319,11 +319,28 @@ function metricRows(data) {
   return rows
 }
 
+var MAX_STATUS_LINES = 12
+var MAX_LINE_CHARACTERS = 200
+
+// One bounded line of text from outside the plugin. Markup is left as it is:
+// every sink renders plain text.
+function displayLine(value) {
+  var line = String(value === undefined || value === null ? "" : value)
+    .slice(0, MAX_LINE_CHARACTERS + 1).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim()
+  return line.length > MAX_LINE_CHARACTERS ? line.slice(0, MAX_LINE_CHARACTERS - 1) + "…" : line
+}
+
 function statusLines(data) {
-  if (!data || data.Status === undefined || data.Status === "OK") return []
-  if (typeof data.Status === "string") return [data.Status]
+  if (!data || !data.Status || data.Status === "OK") return []
+  var source = typeof data.Status === "object" ? data.Status : [data.Status]
   var lines = []
-  for (var key in data.Status) lines.push(String(data.Status[key]))
+  for (var key in source) {
+    if (lines.length >= MAX_STATUS_LINES) break
+    var value = source[key]
+    if (value && typeof value === "object") continue
+    var line = displayLine(value)
+    if (line) lines.push(line)
+  }
   return lines
 }
 
@@ -368,6 +385,7 @@ if (typeof module !== "undefined") {
     indexMarker: indexMarker,
     radonState: radonState,
     metricRows: metricRows,
+    displayLine: displayLine,
     statusLines: statusLines,
     measurementAge: measurementAge,
     tooltipText: tooltipText

@@ -14,9 +14,12 @@ Panel {
   readonly property var barIdentity: hostWidget || root
   readonly property string credentialStoreScript:
     localFilePath(Qt.resolvedUrl("scripts/keyring-store.sh"))
+  // The panel is a popup, so it takes the theme's text color. barForeground is
+  // picked to contrast with the wallpaper behind a clear bar instead.
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.popups.text
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color healthyColor: "#4caf50"
-  readonly property color warningColor: "#fbc02d"
+  readonly property color warningColor: Commons.Color.warning
   readonly property color criticalColor: bar ? bar.urgent : Commons.Color.urgent
   readonly property color unavailableColor: Commons.Color.muted
   readonly property int maxResponseBytes: 64 * 1024
@@ -93,26 +96,10 @@ Panel {
     return unavailableColor
   }
 
-  function setCenterHoverRevealSuppressed(value) {
-    if (bar && typeof bar.setCenterHoverRevealSuppressed === "function")
-      bar.setCenterHoverRevealSuppressed(value)
-    else if (bar && "centerHoverRevealSuppressed" in bar)
-      bar.centerHoverRevealSuppressed = value
-  }
-
   function open() {
     controller.show()
     refresh()
-    Qt.callLater(function() {
-      if (root.opened) root.setCenterHoverRevealSuppressed(true)
-      if (root.opened && root.credentialEntryVisible)
-        credentialPasswordField.forceActiveFocus()
-    })
-  }
-
-  function close() {
-    setCenterHoverRevealSuppressed(false)
-    controller.hide()
+    focusCredentialField()
   }
 
   function toggle() {
@@ -170,8 +157,8 @@ Panel {
   }
 
   function processError(raw, fallback) {
-    var lines = String(raw || "").trim().split(/\r?\n/)
-    return lines[0] ? fallback + ": " + lines[0] : fallback
+    var detail = Model.displayLine(String(raw || "").trim().split(/\r?\n/)[0])
+    return detail ? fallback + ": " + detail : fallback
   }
 
   function fetch() {
@@ -469,7 +456,8 @@ Panel {
 
                 Text {
                   text: "RADON"
-                  color: Qt.darker(root.barForeground, 1.4)
+                  textFormat: Text.PlainText
+                  color: Qt.darker(root.foreground, 1.4)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
                   font.letterSpacing: 1
@@ -480,16 +468,17 @@ Panel {
                   Text {
                     text: Model.reading(root.readings, "radon", root.radonValue < 10 ? 1 : 0, "")
                     textFormat: Text.PlainText
-                    color: root.needsAttention ? root.criticalColor : root.barForeground
+                    color: root.needsAttention ? root.criticalColor : root.foreground
                     font.family: root.contentFontFamily
-                    font.pixelSize: 52
+                    font.pixelSize: Style.space(52)
                     font.bold: true
                   }
                   Text {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Style.space(9)
                     text: "Bq/m³"
-                    color: Qt.darker(root.barForeground, 1.35)
+                    textFormat: Text.PlainText
+                    color: Qt.darker(root.foreground, 1.35)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -503,7 +492,7 @@ Panel {
                 Text {
                   text: root.radonState.toUpperCase()
                   textFormat: Text.PlainText
-                  color: root.needsAttention ? root.criticalColor : root.barForeground
+                  color: root.needsAttention ? root.criticalColor : root.foreground
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.title
                   font.bold: true
@@ -512,14 +501,14 @@ Panel {
                   text: "Health " + Model.score(root.readings, "health")
                     + "   Performance " + Model.score(root.readings, "performance")
                   textFormat: Text.PlainText
-                  color: Qt.darker(root.barForeground, 1.35)
+                  color: Qt.darker(root.foreground, 1.35)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.body
                 }
                 Text {
                   text: root.fetching ? "Refreshing…" : "Measured " + root.measurementAge
                   textFormat: Text.PlainText
-                  color: Qt.darker(root.barForeground, 1.55)
+                  color: Qt.darker(root.foreground, 1.55)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
@@ -542,7 +531,7 @@ Panel {
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
-                color: Qt.darker(root.barForeground, 1.35)
+                color: Qt.darker(root.foreground, 1.35)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.italic: true
@@ -578,8 +567,8 @@ Panel {
             width: parent.width
             height: visible ? credentialColumn.implicitHeight + Style.space(28) : 0
             radius: Style.cornerRadius
-            color: Qt.rgba(root.barForeground.r, root.barForeground.g,
-                           root.barForeground.b, 0.055)
+            color: Qt.rgba(root.foreground.r, root.foreground.g,
+                           root.foreground.b, 0.055)
 
             Column {
               id: credentialColumn
@@ -593,7 +582,7 @@ Panel {
               Text {
                 width: parent.width
                 text: "Save the device password in GNOME Keyring"
-                color: root.barForeground
+                color: root.foreground
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.body
                 font.bold: true
@@ -603,7 +592,7 @@ Panel {
               Text {
                 width: parent.width
                 text: "The password is sent over stdin and is never stored in widget settings."
-                color: Qt.darker(root.barForeground, 1.45)
+                color: Qt.darker(root.foreground, 1.45)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.caption
                 textFormat: Text.PlainText
@@ -622,7 +611,7 @@ Panel {
                   maximumLength: 1024
                   enabled: !credentialStoreProc.running
                   placeholderText: "Device password"
-                  foreground: root.barForeground
+                  foreground: root.foreground
                   font.family: root.contentFontFamily
                   onAccepted: root.storeCredential()
                   Keys.onEscapePressed: {
@@ -638,7 +627,7 @@ Panel {
                   enabled: !credentialStoreProc.running && credentialPasswordField.text.length > 0
                   opacity: saveCredentialButton.enabled ? 1 : 0.45
                   bordered: true
-                  foreground: root.barForeground
+                  foreground: root.foreground
                   fontFamily: root.contentFontFamily
                   onClicked: root.storeCredential()
                 }
@@ -649,7 +638,7 @@ Panel {
           Rectangle {
             width: parent.width
             height: Style.spacing.hairline
-            color: root.barForeground
+            color: root.foreground
             opacity: 0.12
           }
 
@@ -667,7 +656,7 @@ Panel {
                 width: Style.space(224)
                 height: Style.space(68)
                 radius: Style.cornerRadius
-                color: Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.055)
+                color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.055)
 
                 Column {
                   anchors.left: parent.left
@@ -678,7 +667,7 @@ Panel {
                   Text {
                     text: sensorCard.modelData.label
                     textFormat: Text.PlainText
-                    color: Qt.darker(root.barForeground, 1.45)
+                    color: Qt.darker(root.foreground, 1.45)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.bodySmall
                     font.letterSpacing: 1
@@ -686,7 +675,7 @@ Panel {
                   Text {
                     text: sensorCard.modelData.text
                     textFormat: Text.PlainText
-                    color: root.barForeground
+                    color: root.foreground
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.title
                   }
@@ -700,7 +689,7 @@ Panel {
             width: parent.width
             text: "Measured " + root.measurementAge + (root.stale ? " · stale" : "")
             textFormat: Text.PlainText
-            color: Qt.darker(root.barForeground, 1.55)
+            color: Qt.darker(root.foreground, 1.55)
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.caption
             horizontalAlignment: Text.AlignHCenter
@@ -730,15 +719,15 @@ Panel {
                   width: keyText.implicitWidth + Style.space(8)
                   height: Math.max(Style.space(20), Style.font.caption + Style.space(6))
                   radius: Math.min(Style.cornerRadius, height / 2)
-                  color: Qt.rgba(root.barForeground.r, root.barForeground.g,
-                                 root.barForeground.b, 0.08)
+                  color: Qt.rgba(root.foreground.r, root.foreground.g,
+                                 root.foreground.b, 0.08)
 
                   Text {
                     id: keyText
                     anchors.centerIn: parent
                     text: shortcut.modelData.keys
                     textFormat: Text.PlainText
-                    color: root.barForeground
+                    color: root.foreground
                     opacity: 0.85
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
@@ -749,7 +738,7 @@ Panel {
                   height: keycap.height
                   text: shortcut.modelData.action
                   textFormat: Text.PlainText
-                  color: root.barForeground
+                  color: root.foreground
                   opacity: 0.58
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.caption

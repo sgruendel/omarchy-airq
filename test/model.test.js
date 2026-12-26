@@ -127,6 +127,36 @@ test("normalizes the device Status field into lines", () => {
     ["co2 sensor error", "radon sensor error"])
 })
 
+test("bounds the number and length of device Status lines", () => {
+  const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => ["s" + i, "warming up"]))
+  assert.equal(Model.statusLines({ Status: many }).length, 12)
+
+  const [long] = Model.statusLines({ Status: "x".repeat(5000) })
+  assert.equal(long.length, 200)
+  assert.ok(long.endsWith("…"))
+
+  assert.deepEqual(Model.statusLines({ Status: { a: { nested: true }, b: "", c: "line\none\u001b[0m" } }),
+    ["line one [0m"])
+})
+
+test("leaves markup in device text for plain-text sinks to show literally", () => {
+  const markup = '<img src="https://example.invalid/tracker">'
+  assert.deepEqual(Model.statusLines({ Status: { co2: markup } }), [markup])
+})
+
+test("renders every Text element as plain text", () => {
+  for (const name of fs.readdirSync(path.join(__dirname, "..")).filter((f) => f.endsWith(".qml"))) {
+    const lines = fs.readFileSync(path.join(__dirname, "..", name), "utf8").split("\n")
+    lines.forEach((line, index) => {
+      const opening = line.match(/^(\s*)(?:\w+: )?Text \{$/)
+      if (!opening) return
+      const end = lines.findIndex((other, i) => i > index && other === opening[1] + "}")
+      const body = lines.slice(index, end).join("\n")
+      assert.match(body, /textFormat: Text\.PlainText/, `${name}:${index + 1} lacks Text.PlainText`)
+    })
+  }
+})
+
 test("describes measurement age in seconds, minutes, or hours", () => {
   const now = 1756600000000
 
