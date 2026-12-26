@@ -271,7 +271,7 @@ Panel {
                   }
                 }
                 Text {
-                  text: root.fetching ? strings.t("status.refreshing")
+                  text: root.fetching && root.readings === null ? strings.t("status.fetching")
                     : Model.measuredText(root.readings, root.nowMs, root.stale, root.i18n)
                   textFormat: Text.PlainText
                   color: Qt.darker(root.foreground, 1.55)

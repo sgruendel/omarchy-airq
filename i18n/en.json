@@ -33,7 +33,6 @@
   "measured.unknown": "Measurement time unknown",
   "measured.stale": "%1 · stale",
   "status.fetching": "Fetching…",
-  "status.refreshing": "Refreshing…",
   "line.labelled": "%1: %2",
   "error.retry": "%1 · retry %2/%3",
   "error.notConfigured": "Set the device host and serial number in widget settings",
