@@ -1,7 +1,6 @@
 {
   "index.health": "Gesundheit",
   "index.performance": "Leistung",
-  "panel.indexes": "Gesundheit %1   Leistung %2",
   "metric.radon": "Radon",
   "metric.tvoc": "VOC",
   "metric.temperature": "Temperatur",
@@ -34,7 +33,6 @@
   "measured.unknown": "Messzeitpunkt unbekannt",
   "measured.stale": "%1 · veraltet",
   "status.fetching": "Wird abgerufen…",
-  "status.refreshing": "Wird aktualisiert…",
   "line.labelled": "%1: %2",
   "error.retry": "%1 · Versuch %2/%3",
   "error.notConfigured": "Host und Seriennummer des Geräts in den Widget-Einstellungen angeben",

@@ -100,25 +100,8 @@ BarWidget {
         anchors.centerIn: parent
         spacing: Style.space(6)
 
-        Rectangle {
-          width: Style.space(10)
-          height: width
-          radius: width / 2
-          color: root.healthColor
-          border.width: 1
-          border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-        }
-
-        Rectangle {
-          width: Style.space(10)
-          height: width
-          radius: width / 2
-          color: root.performanceColor
-          border.width: 1
-          border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-        }
+        IndexDot { color: root.healthColor; ringColor: button.foreground }
+        IndexDot { color: root.performanceColor; ringColor: button.foreground }
       }
 
       Column {
@@ -126,25 +109,8 @@ BarWidget {
         anchors.centerIn: parent
         spacing: Style.space(6)
 
-        Rectangle {
-          width: Style.space(10)
-          height: width
-          radius: width / 2
-          color: root.healthColor
-          border.width: 1
-          border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-        }
-
-        Rectangle {
-          width: Style.space(10)
-          height: width
-          radius: width / 2
-          color: root.performanceColor
-          border.width: 1
-          border.color: Qt.rgba(button.foreground.r, button.foreground.g, button.foreground.b, 0.24)
-          Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-        }
+        IndexDot { color: root.healthColor; ringColor: button.foreground }
+        IndexDot { color: root.performanceColor; ringColor: button.foreground }
       }
     }
   }
