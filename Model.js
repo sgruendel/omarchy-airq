@@ -245,21 +245,32 @@ function uncertainty(data, key) {
   return isFinite(parsed) ? parsed : NaN
 }
 
-function rounded(value, decimals) {
+// The number functions take `format`, which writes a number for display (QML
+// passes I18n.formatNumber). Functions that build text take `i18n`, an object
+// of { t, tn, format }.
+function rounded(value, decimals, format) {
   if (!isFinite(value)) return "—"
   var places = Math.max(0, parseInt(decimals, 10) || 0)
   var factor = Math.pow(10, places)
-  return String(Math.round(value * factor) / factor)
+  return format(Math.round(value * factor) / factor)
 }
 
-function reading(data, key, decimals, unit) {
+function reading(data, key, decimals, unit, format) {
   var value = number(data, key)
-  return isFinite(value) ? rounded(value, decimals) + (unit ? " " + unit : "") : "—"
+  return isFinite(value) ? rounded(value, decimals, format) + (unit ? " " + unit : "") : "—"
 }
 
-function score(data, key) {
+function score(data, key, format) {
   var value = indexPercent(data, key)
-  return isFinite(value) ? rounded(value, 1) + "%" : "—"
+  return isFinite(value) ? rounded(value, 1, format) + "%" : "—"
+}
+
+// Fills %1, %2, … in one pass, so a value containing "%2" stays as it is.
+function fill(text) {
+  var values = arguments
+  return String(text).replace(/%([1-9])/g, function(hole, index) {
+    return Number(index) < values.length ? String(values[index]) : hole
+  })
 }
 
 function indexPercent(data, key) {
@@ -282,29 +293,29 @@ function indexMarker(state) {
 }
 
 function radonState(value, warning) {
-  if (!isFinite(value)) return "Waiting for data"
+  if (!isFinite(value)) return "waiting"
   var threshold = isFinite(warning) && warning > 0 ? warning : 100
-  if (value >= 300) return "High"
-  if (value >= threshold) return "Elevated"
-  return "Good"
+  if (value >= 300) return "high"
+  if (value >= threshold) return "elevated"
+  return "good"
 }
 
 var METRICS = [
-  { key: "tvoc",         label: "VOC",           unit: "ppb",    decimals: 0 },
-  { key: "temperature",  label: "Temperature",   unit: "°C",     decimals: 1 },
-  { key: "humidity",     label: "Humidity",      unit: "%",      decimals: 1 },
-  { key: "humidity_abs", label: "Abs. humidity", unit: "g/m³",   decimals: 1 },
-  { key: "mold",         label: "Mold safety",   unit: "%",      decimals: 1 },
-  { key: "dewpt",        label: "Dew point",     unit: "°C",     decimals: 1 },
-  { key: "pressure_rel", label: "Pressure",      unit: "hPa",    decimals: 1 },
-  { key: "co2",          label: "CO₂",           unit: "ppm",    decimals: 0 },
-  { key: "pm2_5",        label: "PM2.5",         unit: "µg/m³",  decimals: 0 },
-  { key: "pm10",         label: "PM10",          unit: "µg/m³",  decimals: 0 },
-  { key: "oxygen",       label: "Oxygen",        unit: "%",      decimals: 2 },
-  { key: "sound",        label: "Sound",         unit: "dB(A)",  decimals: 1 }
+  { key: "tvoc",         unit: "ppb",    decimals: 0 },
+  { key: "temperature",  unit: "°C",     decimals: 1 },
+  { key: "humidity",     unit: "%",      decimals: 1 },
+  { key: "humidity_abs", unit: "g/m³",   decimals: 1 },
+  { key: "mold",         unit: "%",      decimals: 1 },
+  { key: "dewpt",        unit: "°C",     decimals: 1 },
+  { key: "pressure_rel", unit: "hPa",    decimals: 1 },
+  { key: "co2",          unit: "ppm",    decimals: 0 },
+  { key: "pm2_5",        unit: "µg/m³",  decimals: 0 },
+  { key: "pm10",         unit: "µg/m³",  decimals: 0 },
+  { key: "oxygen",       unit: "%",      decimals: 2 },
+  { key: "sound",        unit: "dB(A)",  decimals: 1 }
 ]
 
-function metricRows(data) {
+function metricRows(data, i18n) {
   var rows = []
   for (var i = 0; i < METRICS.length; i++) {
     var metric = METRICS[i]
@@ -312,8 +323,8 @@ function metricRows(data) {
     if (!isFinite(value)) continue
     rows.push({
       key: metric.key,
-      label: metric.label,
-      text: rounded(value, metric.decimals) + " " + metric.unit
+      label: i18n.t("metric." + metric.key),
+      text: rounded(value, metric.decimals, i18n.format) + " " + metric.unit
     })
   }
   return rows
@@ -344,25 +355,50 @@ function statusLines(data) {
   return lines
 }
 
+// The age as { unit, count }, or null when it isn't known.
 function measurementAge(timestampMs, nowMs) {
   var timestamp = parseFloat(String(timestampMs))
   var now = parseFloat(String(nowMs))
-  if (!isFinite(timestamp) || timestamp <= 0 || !isFinite(now)) return "unknown age"
+  if (!isFinite(timestamp) || timestamp <= 0 || !isFinite(now)) return null
   var seconds = Math.max(0, Math.round((now - timestamp) / 1000))
-  if (seconds < 90) return seconds + "s ago"
+  if (seconds < 90) return { unit: "seconds", count: seconds }
   var minutes = Math.round(seconds / 60)
-  if (minutes < 90) return minutes + "min ago"
-  return Math.round(minutes / 60) + "h ago"
+  if (minutes < 90) return { unit: "minutes", count: minutes }
+  return { unit: "hours", count: Math.round(minutes / 60) }
 }
 
-function tooltipText(data, nowMs, stale) {
+function measuredText(data, nowMs, stale, i18n) {
+  var age = measurementAge(data ? data.timestamp : undefined, nowMs)
+  var text = age
+    ? fill(i18n.tn("measured." + age.unit, age.count), i18n.format(age.count))
+    : i18n.t("measured.unknown")
+  return stale ? fill(i18n.t("measured.stale"), text) : text
+}
+
+// An issue is null or { key, detail, retry }: kept as data so its text follows
+// a language switch.
+function issueText(issue, maxRetries, i18n) {
+  if (!issue) return ""
+  var text = i18n.t("error." + issue.key)
+  if (issue.detail) text = labelled(text, issue.detail, i18n)
+  if (issue.retry) text = fill(i18n.t("error.retry"), text, i18n.format(issue.retry), i18n.format(maxRetries))
+  return text
+}
+
+function labelled(label, value, i18n) {
+  return fill(i18n.t("line.labelled"), label, value)
+}
+
+function tooltipText(data, nowMs, stale, i18n) {
   if (!data) return ""
   var lines = []
   var radon = number(data, "radon")
-  if (isFinite(radon)) lines.push("Radon: " + reading(data, "radon", radon < 10 ? 1 : 0, "Bq/m³"))
-  var rows = metricRows(data)
-  for (var i = 0; i < rows.length; i++) lines.push(rows[i].label + ": " + rows[i].text)
-  lines.push("Measured " + measurementAge(data.timestamp, nowMs) + (stale ? " · stale" : ""))
+  if (isFinite(radon))
+    lines.push(labelled(i18n.t("metric.radon"),
+      reading(data, "radon", radon < 10 ? 1 : 0, "Bq/m³", i18n.format), i18n))
+  var rows = metricRows(data, i18n)
+  for (var i = 0; i < rows.length; i++) lines.push(labelled(rows[i].label, rows[i].text, i18n))
+  lines.push(measuredText(data, nowMs, stale, i18n))
   return lines.join("\n")
 }
 
@@ -387,7 +423,11 @@ if (typeof module !== "undefined") {
     metricRows: metricRows,
     displayLine: displayLine,
     statusLines: statusLines,
+    fill: fill,
+    labelled: labelled,
+    issueText: issueText,
     measurementAge: measurementAge,
+    measuredText: measuredText,
     tooltipText: tooltipText
   }
 }

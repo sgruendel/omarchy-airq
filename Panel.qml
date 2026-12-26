@@ -30,7 +30,10 @@ Panel {
 
   property var readings: null
   property string devicePassword: ""
-  property string fetchError: ""
+  // What went wrong, as { key, detail, retry } for Model.issueText, or null.
+  property var issue: null
+  readonly property int maxRetries: 3
+  readonly property string fetchError: Model.issueText(issue, maxRetries, i18n)
   property bool fetching: false
   property bool stale: false
   property int retries: 0
@@ -43,6 +46,11 @@ Panel {
   property string credentialLookupSerial: ""
   property string credentialStoreSerial: ""
 
+  // Calls made through this inside a binding re-render on a language switch.
+  readonly property var i18n: ({
+    t: strings.t, tn: strings.tn, format: Commons.I18n.formatNumber
+  })
+
   readonly property string configuredHost: String(setting("host", ""))
     .replace(/^https?:\/\//, "").replace(/\/+$/, "")
   readonly property string configuredSerial: String(setting("serial", ""))
@@ -54,7 +62,7 @@ Panel {
   readonly property real radonValue: Model.number(readings, "radon")
   readonly property real healthIndex: Model.indexPercent(readings, "health")
   readonly property real performanceIndex: Model.indexPercent(readings, "performance")
-  readonly property bool indexDataCurrent: readings !== null && !stale && fetchError === ""
+  readonly property bool indexDataCurrent: readings !== null && !stale && issue === null
   readonly property string healthState: indexDataCurrent
     ? Model.indexState(healthIndex, indexGreenThreshold, indexYellowThreshold) : "unavailable"
   readonly property string performanceState: indexDataCurrent
@@ -62,21 +70,22 @@ Panel {
   readonly property color healthColor: indexColor(healthState)
   readonly property color performanceColor: indexColor(performanceState)
   readonly property string radonState: Model.radonState(radonValue, warningThreshold)
-  readonly property bool needsAttention: stale || fetchError !== ""
+  readonly property bool needsAttention: stale || issue !== null
     || (isFinite(radonValue) && radonValue >= warningThreshold)
-  readonly property string tooltipPlainText: readings
-    ? "Health: " + Model.score(readings, "health") + " " + Model.indexMarker(healthState)
-      + "\nPerformance: " + Model.score(readings, "performance") + " " + Model.indexMarker(performanceState)
-      + "\n" + Model.tooltipText(readings, nowMs, stale)
-      + (fetchError !== "" ? "\n" + fetchError : "")
-    : (fetchError !== "" ? "air-Q: " + fetchError : "air-Q: fetching…")
   // The bar renders tooltips as plain text (Text.PlainText), so pass real
   // newlines. Any markup like <br> would be displayed literally.
-  readonly property string tooltipText: tooltipPlainText
-  readonly property var sensorCards: Model.metricRows(readings)
+  readonly property string tooltipText: readings
+    ? indexLine("health", healthState) + "\n" + indexLine("performance", performanceState)
+      + "\n" + Model.tooltipText(readings, nowMs, stale, i18n)
+      + (issue ? "\n" + fetchError : "")
+    : Model.labelled("air-Q", issue ? fetchError : strings.t("status.fetching"), i18n)
+  readonly property var sensorCards: Model.metricRows(readings, i18n)
   readonly property var sensorStatus: Model.statusLines(readings)
-  readonly property string measurementAge: readings
-    ? Model.measurementAge(readings.timestamp, nowMs) : "unknown age"
+
+  function indexLine(key, state) {
+    return Model.labelled(strings.t("index." + key),
+      Model.score(readings, key, i18n.format) + " " + Model.indexMarker(state), i18n)
+  }
 
   function integerSetting(name, fallback, minimum, maximum) {
     var value = parseInt(String(setting(name, fallback)), 10)
@@ -126,7 +135,7 @@ Panel {
     devicePassword = ""
     credentialEntryVisible = false
     clearCredentialField()
-    fetchError = ""
+    issue = null
     retries = 0
     fetch()
   }
@@ -148,7 +157,7 @@ Panel {
     var password = credentialField ? credentialField.text : ""
     if (!password) return
     if (!credentialStoreScript) {
-      failNow("Could not locate the air-Q plugin files")
+      failNow("pluginFiles")
       return
     }
     credentialStoreSerial = configuredSerial
@@ -159,21 +168,20 @@ Panel {
     credentialStoreProc.running = true
   }
 
-  function failNow(message) {
+  function failNow(key, detail) {
     fetching = false
     stale = readings !== null
-    fetchError = message
+    issue = { key: key, detail: detail || "", retry: 0 }
   }
 
-  function processError(raw, fallback) {
-    var detail = Model.displayLine(String(raw || "").trim().split(/\r?\n/)[0])
-    return detail ? fallback + ": " + detail : fallback
+  function processError(raw) {
+    return Model.displayLine(String(raw || "").trim().split(/\r?\n/)[0])
   }
 
   function fetch() {
     if (!configuredHost || !configuredSerial) {
       fetching = false
-      fetchError = "Set the device host and serial number in widget settings"
+      issue = { key: "notConfigured", detail: "", retry: 0 }
       return
     }
     if (fetchProc.running || credentialProc.running || credentialStoreProc.running) return
@@ -207,32 +215,32 @@ Panel {
     fetching = false
     var parsed = Model.parseDataResponse(raw, devicePassword)
     if (!parsed) {
-      if (retries >= 3) {
+      if (retries >= maxRetries) {
         devicePassword = ""
         credentialEntryVisible = true
-        failNow("Could not read or decrypt the air-Q response · re-enter the device password")
+        failNow("wrongPassword")
         return
       }
-      scheduleRetry("Could not read or decrypt the air-Q response")
+      scheduleRetry("unreadable")
       return
     }
     credentialEntryVisible = false
     readings = parsed
     stale = false
     retries = 0
-    fetchError = ""
+    issue = null
     nowMs = Date.now()
   }
 
-  function scheduleRetry(message) {
-    fetching = false
-    stale = readings !== null
-    if (retries >= 3) {
-      fetchError = message
+  function scheduleRetry(key, detail) {
+    if (retries >= maxRetries) {
+      failNow(key, detail)
       return
     }
     retries++
-    fetchError = message + " · retry " + retries + "/3"
+    fetching = false
+    stale = readings !== null
+    issue = { key: key, detail: detail || "", retry: retries }
     retryTimer.restart()
   }
 
@@ -248,6 +256,11 @@ Panel {
 
   onOpenedChanged: if (!root.opened) clearCredentialField()
   onCredentialEntryVisibleChanged: if (root.credentialEntryVisible) focusCredentialField()
+
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
 
   Process {
     id: credentialProc
@@ -268,15 +281,14 @@ Panel {
       var secret = String(credentialStdout.text || "").replace(/\r?\n$/, "")
       if (exitCode !== 0 || !secret) {
         root.credentialEntryVisible = true
-        var fallback = exitCode === 1 || (exitCode === 0 && !secret)
-          ? "Enter the device password to continue"
-          : "Could not access GNOME Keyring"
-        root.failNow(root.processError(credentialStderr.text, fallback))
+        var key = exitCode === 1 || (exitCode === 0 && !secret)
+          ? "passwordNeeded" : "keyring"
+        root.failNow(key, root.processError(credentialStderr.text))
         return
       }
       root.devicePassword = secret
       root.credentialEntryVisible = false
-      root.fetchError = ""
+      root.issue = null
       Qt.callLater(root.fetch)
     }
   }
@@ -310,13 +322,12 @@ Panel {
       if (exitCode !== 0) {
         root.devicePassword = ""
         root.credentialEntryVisible = true
-        root.failNow(root.processError(credentialStoreStderr.text,
-          "Could not save the device password to GNOME Keyring"))
+        root.failNow("keyringSave", root.processError(credentialStoreStderr.text))
         root.focusCredentialField()
         return
       }
       root.credentialEntryVisible = false
-      root.fetchError = ""
+      root.issue = null
       root.retries = 0
       if (root.hostWidget && typeof root.hostWidget.broadcast === "function")
         root.hostWidget.broadcast("credentialStored")
@@ -341,11 +352,11 @@ Panel {
         return
       }
       if (exitCode === 63) {
-        root.scheduleRetry("air-Q response exceeded the 64 KiB limit")
+        root.scheduleRetry("tooLarge")
         return
       }
       if (exitCode !== 0) {
-        root.scheduleRetry(root.processError(fetchStderr.text, "air-Q request failed"))
+        root.scheduleRetry("requestFailed", root.processError(fetchStderr.text))
         return
       }
       root.applyDeviceResponse(fetchStdout.text)
@@ -368,7 +379,7 @@ Panel {
       root.credentialTimedOut = true
       credentialProc.running = false
       if (stillCurrent)
-        root.failNow("GNOME Keyring did not respond within 10 seconds")
+        root.failNow("keyringTimeout")
     }
   }
 
@@ -378,7 +389,7 @@ Panel {
     onTriggered: {
       root.fetchTimedOut = true
       fetchProc.running = false
-      root.scheduleRetry("air-Q request timed out")
+      root.scheduleRetry("requestTimeout")
     }
   }
 
@@ -394,7 +405,7 @@ Panel {
       credentialStoreProc.running = false
       root.credentialEntryVisible = stillCurrent
       if (stillCurrent)
-        root.failNow("GNOME Keyring did not save the password within 10 seconds")
+        root.failNow("keyringSaveTimeout")
       root.focusCredentialField()
     }
   }
@@ -464,7 +475,7 @@ Panel {
                 spacing: Style.space(2)
 
                 Text {
-                  text: "RADON"
+                  text: strings.t("metric.radon").toUpperCase()
                   textFormat: Text.PlainText
                   color: Qt.darker(root.foreground, 1.4)
                   font.family: root.contentFontFamily
@@ -475,7 +486,8 @@ Panel {
                 Row {
                   spacing: Style.space(5)
                   Text {
-                    text: Model.reading(root.readings, "radon", root.radonValue < 10 ? 1 : 0, "")
+                    text: Model.reading(root.readings, "radon", root.radonValue < 10 ? 1 : 0, "",
+                      root.i18n.format)
                     textFormat: Text.PlainText
                     color: root.needsAttention ? root.criticalColor : root.foreground
                     font.family: root.contentFontFamily
@@ -499,7 +511,7 @@ Panel {
                 spacing: Style.space(8)
 
                 Text {
-                  text: root.radonState.toUpperCase()
+                  text: strings.t("radon." + root.radonState).toUpperCase()
                   textFormat: Text.PlainText
                   color: root.needsAttention ? root.criticalColor : root.foreground
                   font.family: root.contentFontFamily
@@ -507,15 +519,17 @@ Panel {
                   font.bold: true
                 }
                 Text {
-                  text: "Health " + Model.score(root.readings, "health")
-                    + "   Performance " + Model.score(root.readings, "performance")
+                  text: Model.fill(strings.t("panel.indexes"),
+                    Model.score(root.readings, "health", root.i18n.format),
+                    Model.score(root.readings, "performance", root.i18n.format))
                   textFormat: Text.PlainText
                   color: Qt.darker(root.foreground, 1.35)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.body
                 }
                 Text {
-                  text: root.fetching ? "Refreshing…" : "Measured " + root.measurementAge
+                  text: root.fetching ? strings.t("status.refreshing")
+                    : Model.measuredText(root.readings, root.nowMs, false, root.i18n)
                   textFormat: Text.PlainText
                   color: Qt.darker(root.foreground, 1.55)
                   font.family: root.contentFontFamily
@@ -549,7 +563,7 @@ Panel {
           }
 
           Rectangle {
-            visible: root.fetchError !== ""
+            visible: root.issue !== null
             width: parent.width
             height: visible ? errorText.implicitHeight + Style.space(18) : 0
             radius: Style.cornerRadius
@@ -590,7 +604,7 @@ Panel {
 
               Text {
                 width: parent.width
-                text: "Save the device password in GNOME Keyring"
+                text: strings.t("credential.title")
                 color: root.foreground
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.body
@@ -600,7 +614,7 @@ Panel {
 
               Text {
                 width: parent.width
-                text: "The password is sent over stdin and is never stored in widget settings."
+                text: strings.t("credential.note")
                 color: Qt.darker(root.foreground, 1.45)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.caption
@@ -619,7 +633,7 @@ Panel {
                   password: true
                   maximumLength: 1024
                   enabled: !credentialStoreProc.running
-                  placeholderText: "Device password"
+                  placeholderText: strings.t("credential.placeholder")
                   foreground: root.foreground
                   font.family: root.contentFontFamily
                   onAccepted: root.storeCredential()
@@ -632,7 +646,7 @@ Panel {
                 Button {
                   id: saveCredentialButton
                   anchors.verticalCenter: credentialPasswordField.verticalCenter
-                  text: credentialStoreProc.running ? "Saving…" : "Save"
+                  text: strings.t(credentialStoreProc.running ? "credential.saving" : "credential.save")
                   enabled: !credentialStoreProc.running && credentialPasswordField.text.length > 0
                   opacity: saveCredentialButton.enabled ? 1 : 0.45
                   bordered: true
@@ -696,7 +710,7 @@ Panel {
           Text {
             visible: root.readings !== null
             width: parent.width
-            text: "Measured " + root.measurementAge + (root.stale ? " · stale" : "")
+            text: Model.measuredText(root.readings, root.nowMs, root.stale, root.i18n)
             textFormat: Text.PlainText
             color: Qt.darker(root.foreground, 1.55)
             font.family: root.contentFontFamily
@@ -710,9 +724,9 @@ Panel {
 
             Repeater {
               model: [
-                { keys: "R", action: "Refresh" },
-                { keys: "O", action: "Open Device" },
-                { keys: "Esc", action: "Close" }
+                { keys: "R", action: "action.refresh" },
+                { keys: "O", action: "action.openDevice" },
+                { keys: "Esc", action: "action.close" }
               ]
 
               delegate: Row {
@@ -745,7 +759,7 @@ Panel {
 
                 Text {
                   height: keycap.height
-                  text: shortcut.modelData.action
+                  text: strings.t(shortcut.modelData.action)
                   textFormat: Text.PlainText
                   color: root.foreground
                   opacity: 0.58

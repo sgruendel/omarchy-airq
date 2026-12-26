@@ -85,7 +85,7 @@ BarWidget {
     hasVisualContent: true
     fixedWidth: root.vertical ? -1 : Style.space(34)
     fixedHeight: root.vertical ? Style.space(34) : -1
-    tooltipText: panelLoader.item ? panelLoader.item.tooltipText : "air-Q: loading…"
+    tooltipText: panelLoader.item ? panelLoader.item.tooltipText : "air-Q"
     horizontalMargin: 0
 
     onPressed: function(b) {

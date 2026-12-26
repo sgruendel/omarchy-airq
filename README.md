@@ -61,6 +61,13 @@ Settings can be changed through the Omarchy bar widget settings or with
 | `indexGreenThreshold` | `80` | Minimum green health/performance index (0–100) |
 | `indexYellowThreshold` | `60` | Minimum yellow health/performance index (0–100) |
 
+## Languages
+
+The widget follows the language picked under Setup > Region > Language. English
+and German are included; other languages fall back to English. To add one, copy
+`i18n/en.json` to `i18n/CODE.json`, using a code from Omarchy's
+`default/i18n/locales.json`, and translate the values.
+
 ## Security and privacy
 
 The plugin talks directly to the air-Q device over the local network and does
