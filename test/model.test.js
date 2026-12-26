@@ -81,6 +81,17 @@ test("rejects a wrong password, malformed envelopes, and oversized input", () =>
   assert.equal(Model.decryptContent("AAAA", "device-password"), "")
 })
 
+test("normalizes settings", () => {
+  assert.equal(Model.integer("45", 30, 10, 3600), 45)
+  assert.equal(Model.integer(undefined, 30, 10, 3600), 30)
+  assert.equal(Model.integer("junk", 30, 10, 3600), 30)
+  assert.equal(Model.integer(1, 30, 10, 3600), 10)
+  assert.equal(Model.integer(99999, 30, 10, 3600), 3600)
+  assert.equal(Model.deviceHost("http://airq.local/"), "airq.local")
+  assert.equal(Model.deviceHost("192.0.2.7"), "192.0.2.7")
+  assert.equal(Model.deviceHost(undefined), "")
+})
+
 test("reads scalar and [value, uncertainty] sensor readings", () => {
   const data = { co2: [654.3, 12], health: 935, broken: "n/a" }
 

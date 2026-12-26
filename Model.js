@@ -231,6 +231,18 @@ function parseDataResponse(raw, password) {
   }
 }
 
+// A setting as a whole number within bounds.
+function integer(value, fallback, minimum, maximum) {
+  var parsed = parseInt(String(value), 10)
+  return Math.max(minimum, Math.min(maximum, isFinite(parsed) ? parsed : fallback))
+}
+
+// The host setting without a scheme or trailing slashes.
+function deviceHost(value) {
+  return String(value === undefined || value === null ? "" : value)
+    .replace(/^https?:\/\//, "").replace(/\/+$/, "")
+}
+
 function number(data, key) {
   if (!data || data[key] === undefined || data[key] === null) return NaN
   var raw = data[key]
@@ -411,6 +423,8 @@ if (typeof module !== "undefined") {
     deriveKey: deriveKey,
     decryptContent: decryptContent,
     parseDataResponse: parseDataResponse,
+    integer: integer,
+    deviceHost: deviceHost,
     number: number,
     uncertainty: uncertainty,
     rounded: rounded,

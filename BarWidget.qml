@@ -25,11 +25,6 @@ BarWidget {
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
-  function credentialStored() {
-    if (panelLoader.item && panelLoader.item.credentialStored)
-      panelLoader.item.credentialStored()
-  }
-
   function open() {
     if (panelLoader.item && panelLoader.item.open) panelLoader.item.open()
   }
@@ -68,7 +63,7 @@ BarWidget {
   ShellIpc {
     target: root.moduleName
 
-    function refresh(): void { root.broadcast("refresh") }
+    function refresh(): void { root.refresh() }
     function open(): void { root.open() }
     function close(): void { root.close() }
     function show(): void { root.open() }

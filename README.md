@@ -14,7 +14,7 @@ retries automatically.
 
 ## Requirements
 
-- Omarchy 4.6 or later
+- Omarchy 4.6 or later, with its built-in bar
 - An air-Q device reachable on the local network
 - `curl`
 - `xdg-open` to open the device page from the widget

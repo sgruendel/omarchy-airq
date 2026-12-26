@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -12,8 +11,6 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   readonly property var barIdentity: hostWidget || root
-  readonly property string credentialStoreScript:
-    localFilePath(Qt.resolvedUrl("scripts/keyring-store.sh"))
   // The panel is a popup, so it takes the theme's text color. barForeground is
   // picked to contrast with the wallpaper behind a clear bar instead.
   readonly property color foreground: bar ? bar.foreground : Commons.Color.popups.text
@@ -22,39 +19,30 @@ Panel {
   readonly property color warningColor: Commons.Color.warning
   readonly property color criticalColor: bar ? bar.urgent : Commons.Color.urgent
   readonly property color unavailableColor: Commons.Color.muted
-  readonly property int maxResponseBytes: 64 * 1024
 
   // The panel's content is built on first open; null until then.
   readonly property var credentialField: panel.loadedContent
     ? panel.loadedContent.credentialField : null
 
-  property var readings: null
-  property string devicePassword: ""
-  // What went wrong, as { key, detail, retry } for Model.issueText, or null.
-  property var issue: null
-  readonly property int maxRetries: 3
-  readonly property string fetchError: Model.issueText(issue, maxRetries, i18n)
-  property bool fetching: false
-  property bool stale: false
-  property int retries: 0
-  property real nowMs: Date.now()
-  property bool credentialTimedOut: false
-  property bool credentialStoreTimedOut: false
-  property bool fetchTimedOut: false
-  property bool credentialEntryVisible: false
-  property string pendingCredential: ""
-  property string credentialLookupSerial: ""
-  property string credentialStoreSerial: ""
+  // Shared by the copies of this widget on every monitor; null while the shell
+  // is still loading it.
+  readonly property var service: bar && bar.shell && typeof bar.shell.serviceFor === "function"
+    ? bar.shell.serviceFor(moduleName) : null
+  readonly property var readings: service ? service.readings : null
+  readonly property var issue: service ? service.issue : null
+  readonly property bool fetching: !!service && service.fetching
+  readonly property bool stale: !!service && service.stale
+  readonly property real nowMs: service ? service.nowMs : 0
+  readonly property bool credentialEntryVisible: !!service && service.credentialEntryVisible
+  readonly property bool savingCredential: !!service && service.savingCredential
+  readonly property string deviceSerial: service ? service.serial : ""
+  readonly property string fetchError: Model.issueText(issue, service ? service.maxRetries : 0, i18n)
 
   // Calls made through this inside a binding re-render on a language switch.
   readonly property var i18n: ({
     t: strings.t, tn: strings.tn, format: Commons.I18n.formatNumber
   })
 
-  readonly property string configuredHost: String(setting("host", ""))
-    .replace(/^https?:\/\//, "").replace(/\/+$/, "")
-  readonly property string configuredSerial: String(setting("serial", ""))
-  readonly property int refreshSeconds: integerSetting("refreshSeconds", 30, 10, 3600)
   readonly property int warningThreshold: integerSetting("radonWarning", 100, 10, 10000)
   readonly property int indexGreenThreshold: integerSetting("indexGreenThreshold", 80, 0, 100)
   readonly property int indexYellowThreshold: Math.min(indexGreenThreshold,
@@ -88,18 +76,7 @@ Panel {
   }
 
   function integerSetting(name, fallback, minimum, maximum) {
-    var value = parseInt(String(setting(name, fallback)), 10)
-    if (!isFinite(value)) value = fallback
-    return Math.max(minimum, Math.min(maximum, value))
-  }
-
-  function localFilePath(uri) {
-    var value = String(uri || "")
-    if (value.indexOf("file://") !== 0) return ""
-    var path = value.substring(7)
-    if (path.indexOf("localhost/") === 0) path = path.substring(9)
-    if (path.charAt(0) !== "/") return ""
-    try { return decodeURIComponent(path) } catch (e) { return path }
+    return Model.integer(setting(name, fallback), fallback, minimum, maximum)
   }
 
   function indexColor(state) {
@@ -127,17 +104,20 @@ Panel {
   }
 
   function refresh() {
-    retries = 0
-    fetch()
+    if (service) service.refresh()
   }
 
-  function credentialStored() {
-    devicePassword = ""
-    credentialEntryVisible = false
-    clearCredentialField()
-    issue = null
-    retries = 0
-    fetch()
+  function openDevicePage() {
+    if (service) service.openDevicePage()
+  }
+
+  function configureService() {
+    if (service) service.configure(settings)
+  }
+
+  function storeCredential() {
+    if (service && credentialField && service.storeCredential(credentialField.text))
+      clearCredentialField()
   }
 
   function clearCredentialField() {
@@ -146,283 +126,23 @@ Panel {
 
   function focusCredentialField() {
     Qt.callLater(function() {
-      if (root.opened && root.credentialEntryVisible && !credentialStoreProc.running
+      if (root.opened && root.credentialEntryVisible && !root.savingCredential
           && root.credentialField)
         root.credentialField.forceActiveFocus()
     })
   }
 
-  function storeCredential() {
-    if (credentialStoreProc.running || !configuredSerial) return
-    var password = credentialField ? credentialField.text : ""
-    if (!password) return
-    if (!credentialStoreScript) {
-      failNow("pluginFiles")
-      return
-    }
-    credentialStoreSerial = configuredSerial
-    pendingCredential = password
-    credentialStoreTimedOut = false
-    credentialStoreProc.command = [credentialStoreScript, credentialStoreSerial]
-    credentialStoreTimeout.restart()
-    credentialStoreProc.running = true
-  }
-
-  function failNow(key, detail) {
-    fetching = false
-    stale = readings !== null
-    issue = { key: key, detail: detail || "", retry: 0 }
-  }
-
-  function processError(raw) {
-    return Model.displayLine(String(raw || "").trim().split(/\r?\n/)[0])
-  }
-
-  function fetch() {
-    if (!configuredHost || !configuredSerial) {
-      fetching = false
-      issue = { key: "notConfigured", detail: "", retry: 0 }
-      return
-    }
-    if (fetchProc.running || credentialProc.running || credentialStoreProc.running) return
-    if (!devicePassword) {
-      if (credentialEntryVisible) {
-        fetching = false
-        return
-      }
-      fetching = true
-      credentialLookupSerial = configuredSerial
-      credentialProc.command = [
-        "secret-tool", "lookup",
-        "application", "omarchy-airq",
-        "serial", credentialLookupSerial
-      ]
-      credentialTimedOut = false
-      credentialTimeout.restart()
-      credentialProc.running = true
-      return
-    }
-    fetching = true
-    fetchProc.command = ["curl", "-fsS", "--connect-timeout", "3", "--max-time", "8",
-      "--max-filesize", String(maxResponseBytes),
-      "http://" + configuredHost + "/data/"]
-    fetchTimedOut = false
-    fetchTimeout.restart()
-    fetchProc.running = true
-  }
-
-  function applyDeviceResponse(raw) {
-    fetching = false
-    var parsed = Model.parseDataResponse(raw, devicePassword)
-    if (!parsed) {
-      if (retries >= maxRetries) {
-        devicePassword = ""
-        credentialEntryVisible = true
-        failNow("wrongPassword")
-        return
-      }
-      scheduleRetry("unreadable")
-      return
-    }
-    credentialEntryVisible = false
-    readings = parsed
-    stale = false
-    retries = 0
-    issue = null
-    nowMs = Date.now()
-  }
-
-  function scheduleRetry(key, detail) {
-    if (retries >= maxRetries) {
-      failNow(key, detail)
-      return
-    }
-    retries++
-    fetching = false
-    stale = readings !== null
-    issue = { key: key, detail: detail || "", retry: retries }
-    retryTimer.restart()
-  }
-
-  onConfiguredHostChanged: Qt.callLater(refresh)
-  onConfiguredSerialChanged: {
-    devicePassword = ""
-    credentialEntryVisible = false
-    Qt.callLater(function() {
-      root.clearCredentialField()
-      root.refresh()
-    })
-  }
-
+  // Later, so the bar has injected everything it is going to by then.
+  onServiceChanged: Qt.callLater(configureService)
+  onSettingsChanged: Qt.callLater(configureService)
+  onDeviceSerialChanged: clearCredentialField()
+  onSavingCredentialChanged: if (!root.savingCredential) focusCredentialField()
   onOpenedChanged: if (!root.opened) clearCredentialField()
   onCredentialEntryVisibleChanged: if (root.credentialEntryVisible) focusCredentialField()
 
   Commons.Translations {
     id: strings
     directory: Qt.resolvedUrl("i18n")
-  }
-
-  Process {
-    id: credentialProc
-    stdout: StdioCollector { id: credentialStdout; waitForEnd: true }
-    stderr: StdioCollector { id: credentialStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      credentialTimeout.stop()
-      if (root.credentialTimedOut) {
-        root.credentialTimedOut = false
-        if (root.credentialLookupSerial !== root.configuredSerial)
-          Qt.callLater(root.fetch)
-        return
-      }
-      if (root.credentialLookupSerial !== root.configuredSerial) {
-        Qt.callLater(root.fetch)
-        return
-      }
-      var secret = String(credentialStdout.text || "").replace(/\r?\n$/, "")
-      if (exitCode !== 0 || !secret) {
-        root.credentialEntryVisible = true
-        var key = exitCode === 1 || (exitCode === 0 && !secret)
-          ? "passwordNeeded" : "keyring"
-        root.failNow(key, root.processError(credentialStderr.text))
-        return
-      }
-      root.devicePassword = secret
-      root.credentialEntryVisible = false
-      root.issue = null
-      Qt.callLater(root.fetch)
-    }
-  }
-
-  Process {
-    id: credentialStoreProc
-    stdinEnabled: true
-    stderr: StdioCollector { id: credentialStoreStderr; waitForEnd: true }
-    onStarted: {
-      if (root.credentialStoreSerial === root.configuredSerial)
-        root.devicePassword = root.pendingCredential
-      write(root.pendingCredential + "\n")
-      root.pendingCredential = ""
-      root.clearCredentialField()
-    }
-    onExited: function(exitCode) {
-      credentialStoreTimeout.stop()
-      root.pendingCredential = ""
-      if (root.credentialStoreTimedOut) {
-        root.credentialStoreTimedOut = false
-        if (root.credentialStoreSerial !== root.configuredSerial)
-          Qt.callLater(root.fetch)
-        return
-      }
-      if (root.credentialStoreSerial !== root.configuredSerial) {
-        root.devicePassword = ""
-        root.credentialEntryVisible = false
-        Qt.callLater(root.fetch)
-        return
-      }
-      if (exitCode !== 0) {
-        root.devicePassword = ""
-        root.credentialEntryVisible = true
-        root.failNow("keyringSave", root.processError(credentialStoreStderr.text))
-        root.focusCredentialField()
-        return
-      }
-      root.credentialEntryVisible = false
-      root.issue = null
-      root.retries = 0
-      if (root.hostWidget && typeof root.hostWidget.broadcast === "function")
-        root.hostWidget.broadcast("credentialStored")
-      else
-        Qt.callLater(root.credentialStored)
-    }
-  }
-
-  function openDevicePage() {
-    openPageProc.command = ["xdg-open", "http://" + configuredHost + "/"]
-    openPageProc.running = true
-  }
-
-  Process {
-    id: fetchProc
-    stdout: StdioCollector { id: fetchStdout; waitForEnd: true }
-    stderr: StdioCollector { id: fetchStderr; waitForEnd: true }
-    onExited: function(exitCode) {
-      fetchTimeout.stop()
-      if (root.fetchTimedOut) {
-        root.fetchTimedOut = false
-        return
-      }
-      if (exitCode === 63) {
-        root.scheduleRetry("tooLarge")
-        return
-      }
-      if (exitCode !== 0) {
-        root.scheduleRetry("requestFailed", root.processError(fetchStderr.text))
-        return
-      }
-      root.applyDeviceResponse(fetchStdout.text)
-    }
-  }
-
-  Process { id: openPageProc }
-
-  Timer {
-    id: retryTimer
-    interval: 2500
-    onTriggered: root.fetch()
-  }
-
-  Timer {
-    id: credentialTimeout
-    interval: 10000
-    onTriggered: {
-      var stillCurrent = root.credentialLookupSerial === root.configuredSerial
-      root.credentialTimedOut = true
-      credentialProc.running = false
-      if (stillCurrent)
-        root.failNow("keyringTimeout")
-    }
-  }
-
-  Timer {
-    id: fetchTimeout
-    interval: 10000
-    onTriggered: {
-      root.fetchTimedOut = true
-      fetchProc.running = false
-      root.scheduleRetry("requestTimeout")
-    }
-  }
-
-  Timer {
-    id: credentialStoreTimeout
-    interval: 10000
-    onTriggered: {
-      var stillCurrent = root.credentialStoreSerial === root.configuredSerial
-      root.credentialStoreTimedOut = true
-      root.pendingCredential = ""
-      root.devicePassword = ""
-      root.clearCredentialField()
-      credentialStoreProc.running = false
-      root.credentialEntryVisible = stillCurrent
-      if (stillCurrent)
-        root.failNow("keyringSaveTimeout")
-      root.focusCredentialField()
-    }
-  }
-
-  Timer {
-    interval: root.refreshSeconds * 1000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: root.refresh()
-  }
-
-  Timer {
-    interval: 10000
-    running: true
-    repeat: true
-    onTriggered: root.nowMs = Date.now()
   }
 
   KeyboardPanel {
@@ -585,8 +305,7 @@ Panel {
           }
 
           Rectangle {
-            visible: root.credentialEntryVisible && root.configuredHost !== ""
-              && root.configuredSerial !== ""
+            visible: root.credentialEntryVisible && root.service.hasDevice
             width: parent.width
             height: visible ? credentialColumn.implicitHeight + Style.space(28) : 0
             radius: Style.cornerRadius
@@ -632,7 +351,7 @@ Panel {
                   width: credentialRow.width - saveCredentialButton.width - credentialRow.spacing
                   password: true
                   maximumLength: 1024
-                  enabled: !credentialStoreProc.running
+                  enabled: !root.savingCredential
                   placeholderText: strings.t("credential.placeholder")
                   foreground: root.foreground
                   font.family: root.contentFontFamily
@@ -646,8 +365,8 @@ Panel {
                 Button {
                   id: saveCredentialButton
                   anchors.verticalCenter: credentialPasswordField.verticalCenter
-                  text: strings.t(credentialStoreProc.running ? "credential.saving" : "credential.save")
-                  enabled: !credentialStoreProc.running && credentialPasswordField.text.length > 0
+                  text: strings.t(root.savingCredential ? "credential.saving" : "credential.save")
+                  enabled: !root.savingCredential && credentialPasswordField.text.length > 0
                   opacity: saveCredentialButton.enabled ? 1 : 0.45
                   bordered: true
                   foreground: root.foreground
