@@ -105,6 +105,21 @@ Item {
       compare(host.service.issue.detail, "curl: (7) refused")
     }
 
+    function test_changingHostWhileAskingForThePasswordLooksItUpAgain() {
+      configure({})
+      waitFor(lookup)
+      lookup().finish(1)
+      verify(host.service.credentialEntryVisible)
+
+      configure({ host: "b.local" })
+      waitFor(lookup)
+      verify(host.service.fetching)
+      lookup().finish(1)
+      compare(host.service.issue.key, "passwordNeeded")
+      verify(host.service.credentialEntryVisible)
+      verify(!host.service.fetching)
+    }
+
     function test_wrongPasswordAsksAgainAfterRetries() {
       configure({})
       waitFor(lookup)

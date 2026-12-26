@@ -162,6 +162,8 @@ Item {
     readings = null
     issue = null
     stale = false
+    // An open password prompt would hold back the next request.
+    credentialEntryVisible = false
     if (fetchProc.running) {
       fetchObsolete = true
       fetchTimeout.stop()
@@ -173,7 +175,6 @@ Item {
   onHostChanged: deviceChanged()
   onSerialChanged: {
     devicePassword = ""
-    credentialEntryVisible = false
     deviceChanged()
   }
 
