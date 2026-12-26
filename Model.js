@@ -405,6 +405,7 @@ function tooltipText(data, nowMs, stale, i18n) {
 // Inert under QML (no `module` global); lets Node.js tests require this file.
 if (typeof module !== "undefined") {
   module.exports = {
+    METRICS: METRICS,
     base64Decode: base64Decode,
     utf8Encode: utf8Encode,
     utf8Decode: utf8Decode,
