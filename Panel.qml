@@ -138,7 +138,11 @@ Panel {
   onDeviceSerialChanged: clearCredentialField()
   onSavingCredentialChanged: if (!root.savingCredential) focusCredentialField()
   onOpenedChanged: if (!root.opened) clearCredentialField()
-  onCredentialEntryVisibleChanged: if (root.credentialEntryVisible) focusCredentialField()
+  onCredentialEntryVisibleChanged: {
+    if (root.credentialEntryVisible) focusCredentialField()
+    // The hidden field would keep the focus, and with it the panel's keys.
+    else if (root.opened && panel.loadedContent) panel.loadedContent.forceActiveFocus()
+  }
 
   Commons.Translations {
     id: strings
