@@ -24,6 +24,10 @@ Panel {
   readonly property color unavailableColor: Commons.Color.muted
   readonly property int maxResponseBytes: 64 * 1024
 
+  // The panel's content is built on first open; null until then.
+  readonly property var credentialField: panel.loadedContent
+    ? panel.loadedContent.credentialField : null
+
   property var readings: null
   property string devicePassword: ""
   property string fetchError: ""
@@ -121,22 +125,27 @@ Panel {
   function credentialStored() {
     devicePassword = ""
     credentialEntryVisible = false
-    credentialPasswordField.text = ""
+    clearCredentialField()
     fetchError = ""
     retries = 0
     fetch()
   }
 
+  function clearCredentialField() {
+    if (credentialField) credentialField.text = ""
+  }
+
   function focusCredentialField() {
     Qt.callLater(function() {
-      if (root.opened && root.credentialEntryVisible && !credentialStoreProc.running)
-        credentialPasswordField.forceActiveFocus()
+      if (root.opened && root.credentialEntryVisible && !credentialStoreProc.running
+          && root.credentialField)
+        root.credentialField.forceActiveFocus()
     })
   }
 
   function storeCredential() {
     if (credentialStoreProc.running || !configuredSerial) return
-    var password = credentialPasswordField.text
+    var password = credentialField ? credentialField.text : ""
     if (!password) return
     if (!credentialStoreScript) {
       failNow("Could not locate the air-Q plugin files")
@@ -232,14 +241,13 @@ Panel {
     devicePassword = ""
     credentialEntryVisible = false
     Qt.callLater(function() {
-      credentialPasswordField.text = ""
+      root.clearCredentialField()
       root.refresh()
     })
   }
 
-  onOpenedChanged: if (!root.opened) credentialPasswordField.text = ""
-  onCredentialEntryVisibleChanged: if (root.credentialEntryVisible && root.opened)
-    Qt.callLater(function() { credentialPasswordField.forceActiveFocus() })
+  onOpenedChanged: if (!root.opened) clearCredentialField()
+  onCredentialEntryVisibleChanged: if (root.credentialEntryVisible) focusCredentialField()
 
   Process {
     id: credentialProc
@@ -282,7 +290,7 @@ Panel {
         root.devicePassword = root.pendingCredential
       write(root.pendingCredential + "\n")
       root.pendingCredential = ""
-      credentialPasswordField.text = ""
+      root.clearCredentialField()
     }
     onExited: function(exitCode) {
       credentialStoreTimeout.stop()
@@ -382,7 +390,7 @@ Panel {
       root.credentialStoreTimedOut = true
       root.pendingCredential = ""
       root.devicePassword = ""
-      credentialPasswordField.text = ""
+      root.clearCredentialField()
       credentialStoreProc.running = false
       root.credentialEntryVisible = stillCurrent
       if (stillCurrent)
@@ -413,12 +421,13 @@ Panel {
     bar: root.bar
     open: root.opened
     centerOnBar: true
-    focusTarget: keyCatcher
+    focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(500))
-    contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight)
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
-    PanelKeyCatcher {
-      id: keyCatcher
+    content: PanelKeyCatcher {
+      property alias credentialField: credentialPasswordField
+      implicitHeight: contentColumn.implicitHeight
       anchors.fill: parent
       blocked: credentialPasswordField.activeFocus
       onCloseRequested: root.close()
