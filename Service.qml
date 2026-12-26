@@ -33,6 +33,9 @@ Item {
   property bool credentialTimedOut: false
   property bool credentialStoreTimedOut: false
   property bool fetchTimedOut: false
+  // The host or serial changed while a request was running, so its answer
+  // belongs to the old settings.
+  property bool fetchObsolete: false
   property string pendingCredential: ""
   property string credentialLookupSerial: ""
   property string credentialStoreSerial: ""
@@ -114,6 +117,7 @@ Item {
       "--max-filesize", String(maxResponseBytes),
       "http://" + host + "/data/"]
     fetchTimedOut = false
+    fetchObsolete = false
     fetchTimeout.restart()
     fetchProc.running = true
   }
@@ -151,11 +155,26 @@ Item {
     retryTimer.restart()
   }
 
-  onHostChanged: if (configured) Qt.callLater(refresh)
+  // Drops what the previous device left behind and asks the new one. A request
+  // still running is stopped, and its exit starts the new one.
+  function deviceChanged() {
+    retryTimer.stop()
+    readings = null
+    issue = null
+    stale = false
+    if (fetchProc.running) {
+      fetchObsolete = true
+      fetchTimeout.stop()
+      fetchProc.running = false
+    }
+    if (configured) Qt.callLater(refresh)
+  }
+
+  onHostChanged: deviceChanged()
   onSerialChanged: {
     devicePassword = ""
     credentialEntryVisible = false
-    if (configured) Qt.callLater(refresh)
+    deviceChanged()
   }
 
   Process {
@@ -238,6 +257,11 @@ Item {
     stderr: StdioCollector { id: fetchStderr; waitForEnd: true }
     onExited: function(exitCode) {
       fetchTimeout.stop()
+      if (root.fetchObsolete) {
+        root.fetchObsolete = false
+        Qt.callLater(root.refresh)
+        return
+      }
       if (root.fetchTimedOut) {
         root.fetchTimedOut = false
         return
